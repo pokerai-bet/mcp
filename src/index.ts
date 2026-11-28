@@ -7,16 +7,37 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
-import { apiGet, apiPost } from "./api.js";
+import { apiGet, apiPost, PokeraiHttpError } from "./api.js";
 
-const server = new McpServer({ name: "pokerai", version: "0.1.0" });
+const server = new McpServer({ name: "pokerai", version: "0.2.0" });
 
-type ToolResult = { content: { type: "text"; text: string }[]; isError?: boolean };
+type ToolResult = {
+  content: { type: "text"; text: string }[];
+  isError?: boolean;
+  structuredContent?: Record<string, unknown>;
+};
 function ok(data: unknown): ToolResult {
   return { content: [{ type: "text", text: typeof data === "string" ? data : JSON.stringify(data, null, 2) }] };
 }
 function fail(e: unknown): ToolResult {
   return { content: [{ type: "text", text: `Error: ${e instanceof Error ? e.message : String(e)}` }], isError: true };
+}
+
+function cacheError(details: Record<string, unknown>): ToolResult {
+  return { ...ok(details), structuredContent: details, isError: true };
+}
+
+function failCache(e: unknown): ToolResult {
+  if (!(e instanceof PokeraiHttpError)) return fail(e);
+  const body = e.data as { error?: unknown; cache_quota?: { used?: unknown; limit?: unknown } } | null;
+  const code = body?.error;
+  const used = body?.cache_quota?.used;
+  const limit = body?.cache_quota?.limit;
+  return cacheError({
+    status: e.status,
+    error: typeof code === "string" && /^[a-z][a-z0-9_]*$/.test(code) ? code : "http_error",
+    ...(typeof used === "number" && typeof limit === "number" ? { cache_quota: { used, limit } } : {}),
+  });
 }
 
 const preflopAction = z.object({
@@ -149,6 +170,81 @@ server.registerTool(
       return ok(await apiPost("/v1/gto/flop/node", body));
     } catch (e) {
       return fail(e);
+    }
+  },
+);
+
+// ---- persistent postflop cache ----
+
+const cachePack = z.enum(["6max", "6max_RC_100bb_200NL", "6max_RC_100bb_100NL", "6max_RC_40bb"])
+  .describe("preflop pack ID from preflop_versions or coverage");
+const flopBoard = z.string().length(6).regex(/^(?:[2-9TJQKA][cdhs]){3}$/)
+  .describe("three cards without separators, e.g. '2c2d2h'");
+const dealCard = z.string().length(2).regex(/^[2-9TJQKA][cdhs]$/);
+const seat = z.enum(["UTG", "MP", "CO", "BTN", "SB", "BB"]);
+const cachePositions = z.object({
+  hero: seat,
+  raiser: seat.optional(),
+  caller: seat.optional(),
+  three_bettor: seat.optional(),
+  checker: seat.optional(),
+}).strict().describe("Copy positions from a coverage item. SRP needs raiser and caller, 3BET/4BET need raiser and three_bettor, LIMP needs caller and checker (plus hero in all cases).");
+
+server.registerTool(
+  "postflop_cache_coverage",
+  {
+    title: "Browse persistent postflop cache coverage",
+    description: "List cached preset roots for one preflop pack and exact flop spelling. Free for all valid API keys. For another page, pass next_cursor with the original pack and board, even if items is empty. A null next_cursor ends pagination. Select a returned item only when needed for a strategy query.",
+    inputSchema: z.object({
+      preflop_pack: cachePack,
+      board: flopBoard,
+      limit: z.number().int().min(1).max(200).optional(),
+      cursor: z.string().min(1).max(4096).optional().describe("opaque next_cursor returned for the same pack and board"),
+    }).strict(),
+    annotations: { readOnlyHint: true },
+  },
+  async ({ preflop_pack, board, limit, cursor }) => {
+    const filters = new URLSearchParams({ preflop_pack, board });
+    if (limit !== undefined) filters.set("limit", String(limit));
+    if (cursor !== undefined) filters.set("cursor", cursor);
+    try {
+      return ok(await apiGet(`/v1/gto/postflop/cache/coverage?${filters}`, "manual"));
+    } catch (e) {
+      return failCache(e);
+    }
+  },
+);
+
+server.registerTool(
+  "postflop_cache_query",
+  {
+    title: "Read cached Flop, Turn or River strategy",
+    description: "Builder/Pro only. Pass a coverage item for a Flop root, or pass a returned token as node to continue. Follow a returned child token to reach an action or chance node. To deal a street, pass the chance node's token plus only the requested turn_card or river_card. Require explicit user intent before each root or deal: each costs one cache query after admission, even if the read misses or fails. A token-only continuation (optionally with hole_cards) is free. Use the returned cache_quota receipt when present. Do not retry automatically or fall back to a solve.",
+    inputSchema: z.object({
+      board: flopBoard.optional(),
+      pot_type: z.enum(["SRP", "3BET", "4BET", "LIMP"]).optional(),
+      positions: cachePositions.optional(),
+      preflop_pack: cachePack.optional(),
+      node: z.string().min(1).max(16384).optional().describe("opaque token from postflop_cache_query"),
+      turn_card: dealCard.optional().describe("deal at a Flop chance node, e.g. 'Td'"),
+      river_card: dealCard.optional().describe("deal at a Turn chance node, e.g. 'Qh'"),
+      hole_cards: z.string().length(4).regex(/^(?:[2-9TJQKA][cdhs]){2}$/).optional()
+        .describe("optional hero hand, e.g. 'AdKd'"),
+    }).strict(),
+  },
+  async (args) => {
+    const { board, pot_type, positions, preflop_pack, node, turn_card, river_card } = args;
+    if (node !== undefined) {
+      if (board || pot_type || positions || preflop_pack || (turn_card && river_card)) {
+        return cacheError({ error: "invalid_request", message: "Use a node token with at most one deal card and no preset fields." });
+      }
+    } else if (!board || !pot_type || !positions || turn_card || river_card) {
+      return cacheError({ error: "invalid_request", message: "A preset needs board, pot_type and positions. A deal needs a node token." });
+    }
+    try {
+      return ok(await apiPost("/v1/gto/postflop/cache/query", args, "manual"));
+    } catch (e) {
+      return failCache(e);
     }
   },
 );

@@ -1,8 +1,8 @@
 {
   "name": "@pokerai/mcp",
-  "version": "0.1.4",
+  "version": "0.2.0",
   "mcpName": "io.github.pokerai-bet/mcp",
-  "description": "MCP server for the Pokerai API — solver-grade GTO strategy for 6-max No-Limit Hold'em, as tools for LLM agents (Claude, Cursor, ...).",
+  "description": "Pokerai API tools for Claude and other MCP clients. Browse persistent postflop cache coverage and follow cached Flop, Turn and River strategy.",
   "keywords": ["mcp", "model-context-protocol", "poker", "gto", "solver", "holdem", "nlhe", "pokerai"],
   "homepage": "https://pokerai.bet",
   "repository": { "type": "git", "url": "git+https://github.com/pokerai-bet/mcp.git" },
@@ -15,6 +15,7 @@
   "engines": { "node": ">=18" },
   "scripts": {
     "check:openapi": "node scripts/check-openapi-coverage.mjs",
+    "check:cache": "node --test scripts/postflop-cache-stdio.test.mjs",
     "build": "tsc",
     "prepublishOnly": "npm run build",
     "start": "node dist/index.js"

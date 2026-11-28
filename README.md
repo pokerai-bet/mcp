@@ -50,6 +50,13 @@ Presolved lookups (spend your **presolved** quota — 10/mo on the free tier):
 | `flop_tree` | flop decision tree (nodes carry tokens); optional `flop_version` picks the dataset |
 | `flop_node` | strategy at one flop node (with or without a hero hand) |
 
+Persistent postflop cache:
+
+| Tool | What it returns |
+|------|-----------------|
+| `postflop_cache_coverage` | one page of cached Flop presets for a pack and board, free with any valid API key |
+| `postflop_cache_query` | cached Flop, Turn or River strategy and navigation tokens, available to Builder and Pro |
+
 Real-time solver (flop/turn/river) — **off by default** because it spends the scarce **solve** quota
 (5/mo on the free tier). Enable with `POKERAI_ENABLE_SOLVE=1`:
 
@@ -59,6 +66,29 @@ Real-time solver (flop/turn/river) — **off by default** because it spends the 
 | `solve_tree` | poll the solve + get its nodes |
 | `solve_node` | strategy at one solved node |
 | `node_evs` | per-hand, per-action EVs at a node |
+
+## Follow a cached line in Claude
+
+1. Ask Claude to call `postflop_cache_coverage` with `preflop_pack` set to `6max` and `board` set to
+   `2c2d2h`. To browse another page, pass `next_cursor` as `cursor` with the same pack and exact board
+   spelling. An empty page can have a cursor. Pagination ends when `next_cursor` is `null`.
+2. Choose one returned item. To read its Flop root, ask Claude to pass that item as the arguments to
+   `postflop_cache_query`, optionally adding `hole_cards` such as `AdKd`.
+3. Follow the action line one step at a time by passing the chosen cached child's `token` as `node`.
+   The response's `node` field is a path for display. Use the `token` field for requests.
+   When the response is a Flop chance node, pass its own `token` as `node` with the chosen cached
+   `turn_card`. Follow Turn actions the same way, then pass the Turn chance token with `river_card`.
+   Treat cursors and strategy tokens as private, opaque values.
+
+Each admitted root or new deal spends one **cache query**, including a cache miss or read failure
+after the debit. Passing only a node token, optionally with `hole_cards`, is free. Ask for a root
+or deal explicitly to authorize the lookup. The API returns `cache_quota` when it has a receipt for
+that call. Some errors lack a receipt, so its absence alone cannot establish whether a debit occurred.
+
+HTTP errors are tool errors with a numeric `status`, API `error` code, and `cache_quota` when returned.
+`404 not_cached` means the requested strategy is absent. `410 cache_token_expired` means the token
+has expired. `429` signals quota or admission limits. `503` and `504` signal a read failure or
+timeout. The cache tools send one request per call, with no automatic retries or solver fallback.
 
 ## Environment
 

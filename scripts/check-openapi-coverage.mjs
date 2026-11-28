@@ -9,6 +9,8 @@ const requiredOperations = [
   ['POST', '/v1/gto/preflop/range', 'preflop_range'],
   ['POST', '/v1/gto/flop/tree', 'flop_tree'],
   ['POST', '/v1/gto/flop/node', 'flop_node'],
+  ['GET', '/v1/gto/postflop/cache/coverage', 'postflop_cache_coverage'],
+  ['POST', '/v1/gto/postflop/cache/query', 'postflop_cache_query'],
   ['POST', '/v1/gto/solver', 'solve_schedule'],
   ['POST', '/v1/gto/solver/tree', 'solve_tree'],
   ['POST', '/v1/gto/solver/node', 'solve_node'],

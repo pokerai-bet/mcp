@@ -11,9 +11,16 @@ function apiKey(): string {
   return k;
 }
 
-async function request(method: "GET" | "POST", path: string, body?: unknown): Promise<unknown> {
+export class PokeraiHttpError extends Error {
+  constructor(readonly status: number, readonly data: unknown, message: string) {
+    super(`Pokerai API ${status}: ${message}`);
+  }
+}
+
+async function request(method: "GET" | "POST", path: string, body?: unknown, redirect?: RequestRedirect): Promise<unknown> {
   const res = await fetch(BASE + path, {
     method,
+    redirect,
     headers: {
       authorization: `Bearer ${apiKey()}`,
       ...(body !== undefined ? { "content-type": "application/json" } : {}),
@@ -33,10 +40,10 @@ async function request(method: "GET" | "POST", path: string, body?: unknown): Pr
       typeof d === "object" && d && "message" in d ? String((d as Record<string, unknown>).message)
       : typeof d === "object" && d && "error" in d ? String((d as Record<string, unknown>).error)
       : raw.slice(0, 300);
-    throw new Error(`Pokerai API ${res.status}: ${msg}`);
+    throw new PokeraiHttpError(res.status, data, msg);
   }
   return data;
 }
 
-export const apiGet = (path: string): Promise<unknown> => request("GET", path);
-export const apiPost = (path: string, body: unknown): Promise<unknown> => request("POST", path, body);
+export const apiGet = (path: string, redirect?: RequestRedirect): Promise<unknown> => request("GET", path, undefined, redirect);
+export const apiPost = (path: string, body: unknown, redirect?: RequestRedirect): Promise<unknown> => request("POST", path, body, redirect);
