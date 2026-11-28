@@ -1,0 +1,16 @@
+# MCP-POSTFLOP-CACHE-01
+
+## Scope
+
+Use the existing remote marker and a dedicated worktree. Start from current `origin/main`. Only `src/index.ts`, `src/api.ts`, a cache tool module under `src/` if useful, `scripts/check-openapi-coverage.mjs`, one focused stdio test under `scripts/`, `README.md`, `package.json`, `package-lock.json`, and `server.json` may change. Target version `0.2.0`; synchronize npm metadata, Registry metadata and MCP handshake version. Keep existing dependencies, auth, non-cache tools, env defaults and transport. No endpoint changes, hosted connector, EV/EQ tools, custom root inputs, deprecated selector/metric flags, Registry workflow changes, or publishing. Use only loopback fake credentials and sanitized fixture tokens for strategy tests.
+
+## Tools
+
+- `postflop_cache_coverage` calls GET `/v1/gto/postflop/cache/coverage` with `preflop_pack` and `board` required; optional integer `limit` from 1 to 200 and opaque `cursor`. Encode with `URLSearchParams`. Keep original pack and board spelling across pages. Return each response, including `next_cursor`, unchanged. All valid API keys can browse without quota; empty pages can have a continuation. Never browse or select automatically.
+- `postflop_cache_query` calls POST `/v1/gto/postflop/cache/query` once. Support a coverage preset item (`board`, `pot_type`, `positions`, optional `preflop_pack` and `hole_cards`) or a returned token as `node` with optional `hole_cards`, with at most one of `turn_card` and `river_card`. Preserve the endpoint's root/continuation boundary, card syntax and opaque tokens. Never call metrics or solve on an error. Leave response permissions and request-specific `cache_quota` authoritative on the API. Builder/Pro only. A root or new Turn/River deal costs one cache query after admission, including misses or read failures after debit; action-node continuation is free. Distinguish 404 `not_cached`, 410 `cache_token_expired`, 429 admission/quota and temporary 503/504 from successful or empty coverage. Keep error codes and returned quota receipts machine-readable, without emitting the API key or tokens to logs. No automatic retries or paid fan-out. Tool description should require explicit user intent before a chargeable root/deal. Avoid calling the mixed-cost tool read-only/idempotent in MCP annotations. Reuse existing result conventions where possible.
+
+## Verification
+
+- Clean `npm ci` and `npm run build`. Check both new operations in the canonical OpenAPI spec and preserve the nine existing checks.
+- Test MCP initialize, tools/list, and tools/call via the real stdio server against a local HTTP fixture. Cover paginated coverage (including empty page with continuation and opaque cursor), exact preset forwarding, plain action token continuations plus separate Turn/River deals, success quota/next tokens, errors with and without charge receipt, no retry/fallback, and invalid mixed requests before API access. Verify old discovery and solve opt-in remain compatible.
+- `npm pack --dry-run` and inspect package/Registry version alignment. Document a coverage → preset → action token → Turn → River walkthrough and billing, plus existing local Claude setup. Report exact commits and checks. The Planner owns npm/Registry publishing and any separately allowed live verification.
