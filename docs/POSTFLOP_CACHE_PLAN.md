@@ -19,4 +19,9 @@ Add two stdio tools to `@pokerai/mcp`. Browse one coverage page using the existi
 
 - Built and tested the exact candidate after a clean install. The stdio test verified discovery, unchanged legacy tools and solve opt-in, multi-page coverage, Flop/Turn/River tool calls, quota receipts, and no retry. The live public OpenAPI passed 11/11 operation checks. The [GitHub workflow](https://github.com/pokerai-bet/mcp/actions/runs/46095515830) passed on the exact source commit.
 - `@pokerai/mcp@0.2.0` archive SHA-256 `fff0c0877e806b84c4b28c2b2ee6e21e3d741c8a7bb49b07ab3a400077c75cc1`. Claude Code connected to the candidate in an isolated local config. Tool calls used a loopback fixture.
-- npm and the MCP Registry remain at `0.1.4`. npm maintainer authentication remains required for release. The source change did not trigger package or Registry publication.
+
+## Release receipt
+
+- On 2026-11-28, npm published `@pokerai/mcp@0.2.0` and moved `latest` to `0.2.0`. Anonymous readback confirmed the package name, `mcpName`, SHA-1, SHA-512 integrity and the SHA-256 of the downloaded archive. [npm package](https://www.npmjs.com/package/@pokerai/mcp/v/0.2.0)
+- The [MCP Registry workflow](https://github.com/pokerai-bet/mcp/actions/runs/46101645144) passed at `cc78fd0371e03014b3b4a3f09d3767a9e0fc138a`. Anonymous Registry readback confirmed `io.github.pokerai-bet/mcp` version `0.2.0` is active and latest, with npm package `@pokerai/mcp@0.2.0` and the `stdio` transport. The Registry recorded the publication at `2026-11-28T03:11:35.812975Z`.
+- Release verification used public registry readbacks and the previously tested, byte-identical npm archive. No production PokerAI API calls or quota consumption occurred.
